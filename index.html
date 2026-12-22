@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050b1f" />
+  <title>雪地礼盒 · 3D 圣诞夜</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23050b1f'/%3E%3Cpath d='M32 12v40M12 32h40' stroke='%23ffd166' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E" />
+  <script type="module" crossorigin src="/assets/index-B18qO7mX.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-DMN1qHM7.css">
+</head>
+<body>
+  <!-- 加载页：圣诞贺卡照片打底 + 金色进度条，首帧渲染完成后淡出（由 main.ts 触发 .is-done） -->
+  <div id="loader" class="loader" role="status" aria-live="polite" aria-label="正在载入雪夜圣诞小屋">
+    <div class="loader-art">
+      <img class="loader-photo" src="/loading/christmas-card.jpg" alt="Merry Christmas 圣诞树贺卡" decoding="async" fetchpriority="high" />
+    </div>
+    <div class="loader-shade" aria-hidden="true"></div>
+    <div class="loader-panel">
+      <div class="loader-bar" aria-hidden="true"><i class="loader-bar-fill"></i></div>
+      <p class="loader-text">
+        <span class="loader-dots" aria-hidden="true">
+          <i></i><i></i><i></i>
+        </span>
+        正在点亮灯串与雪地
+      </p>
+    </div>
+  </div>
+
+  <div id="app">
+    <canvas id="scene" aria-label="雪地礼盒 3D 场景"></canvas>
+
+    <!-- 屏幕中心准星：对准礼盒时由脚本加上 is-target 变金色并放大 -->
+    <div id="crosshair" aria-hidden="true">
+      <span class="ch-dot"></span>
+      <span class="ch-bar ch-top"></span>
+      <span class="ch-bar ch-bottom"></span>
+      <span class="ch-bar ch-left"></span>
+      <span class="ch-bar ch-right"></span>
+    </div>
+
+    <!-- 准星下方的交互提示：对准门时显示"点门 · 进屋"之类 -->
+    <div id="aim-hint" class="aim-hint" hidden></div>
+
+    <!-- 左上角房间指引卡片：圆形图标 + 标题 + 一行说明 + 细进度条 + 跳过 -->
+    <header id="guide-card" class="guide-card">
+      <div class="guide-top">
+        <span class="guide-eyebrow"><i class="guide-dot"></i>房间指引 · ROOM GUIDE</span>
+        <span id="guide-count" class="guide-count">0 / 7</span>
+      </div>
+
+      <div class="guide-main">
+        <div class="guide-icon" aria-hidden="true">
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M32 11 L53 51 H11 Z" stroke="#6b4028" stroke-width="3" stroke-linejoin="round" fill="#ffd58c" fill-opacity="0.42" />
+            <path d="M32 11 L53 51" stroke="#6b4028" stroke-width="3" stroke-linecap="round" />
+            <path d="M32 11 L11 51" stroke="#6b4028" stroke-width="3" stroke-linecap="round" />
+            <rect x="28" y="36" width="8" height="15" rx="1.5" fill="#8a4b30" />
+            <circle cx="32" cy="26" r="3" fill="#ff9a3c" />
+            <path d="M18 51 H46" stroke="#6b4028" stroke-width="3" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="guide-copy">
+          <h1>雪夜礼盒</h1>
+          <p>循着灯串，找到藏在雪地里的礼盒</p>
+        </div>
+      </div>
+
+      <div class="guide-progress-row">
+        <span class="guide-progress-label">正在探索这段雪夜</span>
+        <div class="guide-progress" role="progressbar" aria-label="房间指引进度" aria-valuemin="0" aria-valuemax="7" aria-valuenow="0">
+          <div id="guide-progress-fill" class="guide-progress-fill"></div>
+        </div>
+        <button id="guide-skip" class="guide-skip" type="button">跳过</button>
+      </div>
+    </header>
+
+    <!-- 右上角「发现 x / 7」胶囊 -->
+    <div class="counter" aria-live="polite">
+      <span class="counter-dot" aria-hidden="true"></span>
+      <span class="counter-label">发现</span>
+      <strong id="counter-value" class="counter-value">0 / 7</strong>
+    </div>
+
+    <!-- 隐藏款开箱提示 -->
+    <div id="scene-toast" class="scene-toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- 未开始时的操作提示；开始后消失 -->
+    <div id="lock-hint" class="lock-hint">
+      <strong id="lock-hint-title">点击画面开始</strong>
+      <span>WASD 移动 · Shift 加速 · E 开关门 · Tab 收集册 · 空格 播放/暂停音乐 · 鼠标转向 · Esc 退出</span>
+    </div>
+
+    <!-- 终章庆祝播完后出现在右下角的重玩入口 -->
+    <button id="replay-btn" class="replay-btn" type="button" hidden>再走一遍</button>
+
+    <!-- 右下角调参入口与面板 -->
+    <button id="tune-toggle" class="tune-toggle" type="button" aria-expanded="false" aria-controls="tune-panel">调参</button>
+
+    <aside id="tune-panel" class="tune-panel" hidden aria-label="实时调参">
+      <div class="tune-head">
+        <strong>实时调参</strong>
+        <span>拖动即生效</span>
+      </div>
+
+      <div class="tune-item">
+        <div class="tune-row">
+          <label for="tune-speed">移动速度</label>
+          <output id="tune-speed-out" for="tune-speed">6.0 m/s</output>
+        </div>
+        <input id="tune-speed" type="range" />
+      </div>
+
+      <div class="tune-item">
+        <div class="tune-row">
+          <label for="tune-sensitivity">鼠标灵敏度</label>
+          <output id="tune-sensitivity-out" for="tune-sensitivity">0.0022</output>
+        </div>
+        <input id="tune-sensitivity" type="range" />
+      </div>
+
+      <div class="tune-item">
+        <div class="tune-row">
+          <label for="tune-particles">爆炸粒子数</label>
+          <output id="tune-particles-out" for="tune-particles">1200 粒</output>
+        </div>
+        <input id="tune-particles" type="range" />
+      </div>
+    </aside>
+  </div>
+
+</body>
+</html>
